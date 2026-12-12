@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SN Sidekick</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">&gt;_</div>
+          <div class="brand-text">
+            <div class="brand-title">SN Sidekick</div>
+            <div class="brand-subtitle">Contexto e atalhos para ServiceNow</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="refreshContextBtn" class="icon-btn" title="Atualizar contexto" aria-label="Atualizar contexto">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <path d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2v1z"/>
+              <path d="M8 1.5a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.5.5H6a.5.5 0 0 1 0-1h1.5V2a.5.5 0 0 1 .5-.5z"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="main">
+        <!-- Context -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Contexto</h2>
+            <span id="contextStatus" class="status-pill status-idle">aguardando</span>
+          </div>
+
+          <div class="context-grid">
+            <div class="context-row">
+              <span class="context-label">Host</span>
+              <div class="context-value-wrap">
+                <code id="ctxHost" class="context-value">—</code>
+                <button class="copy-btn" data-copy="host" title="Copiar host">Copiar</button>
+              </div>
+            </div>
+            <div class="context-row">
+              <span class="context-label">Table</span>
+              <div class="context-value-wrap">
+                <code id="ctxTable" class="context-value">—</code>
+                <button class="copy-btn" data-copy="table" title="Copiar tabela">Copiar</button>
+              </div>
+            </div>
+            <div class="context-row">
+              <span class="context-label">sys_id</span>
+              <div class="context-value-wrap">
+                <code id="ctxSysId" class="context-value">—</code>
+                <button class="copy-btn" data-copy="sys_id" title="Copiar sys_id">Copiar</button>
+              </div>
+            </div>
+            <div class="context-row">
+              <span class="context-label">URL</span>
+              <div class="context-value-wrap">
+                <code id="ctxUrl" class="context-value context-url">—</code>
+                <button class="copy-btn" data-copy="url" title="Copiar URL">Copiar</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="context-actions">
+            <button id="openRecordBtn" class="btn btn-secondary" disabled>Abrir registro</button>
+            <button id="openListBtn" class="btn btn-secondary" disabled>Abrir lista</button>
+          </div>
+          <p id="contextNote" class="hint">Abra uma aba do ServiceNow para detectar o contexto.</p>
+        </section>
+
+        <!-- Record Producer -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Record Producer</h2>
+          </div>
+          <p class="hint panel-hint">Busca o Record Producer vinculado à tabela atual via Table API.</p>
+          <div class="rp-actions">
+            <button id="findRpBtn" class="btn btn-primary" disabled>Editar Record Producer</button>
+          </div>
+          <div id="rpResult" class="rp-result" aria-live="polite"></div>
+        </section>
+
+        <!-- Quick Commands -->
+        <section class="panel">
+          <div class="panel-header">
+            <h2 class="panel-title">Comandos rápidos</h2>
+            <span id="commandsCount" class="count-pill">0</span>
+          </div>
+
+          <div class="command-prompt">
+            <label class="field command-prompt-field">
+              <span class="field-label">Prompt de comando</span>
+              <div class="command-prompt-row">
+                <input id="commandPromptInput" class="input input-mono" type="text" placeholder="Ex.: incident.list, /incident_list.do, tabela sys_id" />
+                <button id="runCommandPromptBtn" class="btn btn-primary">Ir</button>
+              </div>
+            </label>
+            <p class="hint command-prompt-hint">Enter para executar. Aceita caminho/URL, <code>tabela</code> (lista), <code>tabela.list/.form/.new/.dict</code>, <code>tabela sys_id</code> ou um <code>sys_id</code>. Abre no frame do Polaris quando aplicável.</p>
+          </div>
+
+          <div id="commandsList" class="commands-list"></div>
+
+          <details class="add-command-details">
+            <summary class="add-command-summary">+ Adicionar comando</summary>
+            <div class="add-command-form">
+              <label class="field">
+                <span class="field-label">Nome</span>
+                <input id="cmdNameInput" class="input" type="text" placeholder="Ex.: Incident List" maxlength="60" />
+              </label>
+              <label class="field">
+                <span class="field-label">Caminho ou URL</span>
+                <input id="cmdPathInput" class="input input-mono" type="text" placeholder="Ex.: /incident_list.do" maxlength="500" />
+              </label>
+              <div class="form-row">
+                <button id="addCmdBtn" class="btn btn-primary">Salvar comando</button>
+                <button id="resetCmdBtn" class="btn btn-ghost" type="button">Restaurar padrão</button>
+              </div>
+              <p class="hint">Use caminhos relativos (<code>/tabela_list.do</code>) ou URLs completas. Placeholders: <code>{table}</code>, <code>{sys_id}</code>, <code>{host}</code>.</p>
+            </div>
+          </details>
+        </section>
+
+      </main>
+
+      <footer class="footer">
+        <span class="footer-text">SN Sidekick v1.0.0</span>
+        <span id="footerHost" class="footer-host">sem contexto</span>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="sidepanel.js"></script>
+  </body>
+</html>
