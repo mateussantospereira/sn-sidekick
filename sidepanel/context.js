@@ -213,29 +213,50 @@ function parseFromUrlString(urlString) {
   candidates.sort((a, b) => scoreContext(b) - scoreContext(a));
   const best = candidates[0] || { table: '', sysId: '', sourceUrl: raw, host: url.hostname };
 
+  // Portal context (Service Portal / Employee Center / custom portals)
+  let portalPath = '';
+  let portalPageId = '';
+  const pathLower = (url.pathname || '').toLowerCase();
+  if (/^\/[a-z0-9_]+$/i.test(pathLower)) {
+    const idParam = clean(url.searchParams.get('id') || '');
+    const portalSysId = normalizeSysId(url.searchParams.get('sys_id') || '');
+    // Heuristic: portal pages usually have `id=` and sometimes `sys_id` / `sysparm_*`
+    if (idParam && (portalSysId || url.searchParams.has('sysparm_category') || url.searchParams.has('catalog_id') || pathLower === '/sp' || pathLower === '/esc' || pathLower === '/ces')) {
+      portalPath = pathLower;
+      portalPageId = idParam;
+    }
+  }
+
   return {
     table: normalizeTable(best.table),
     sysId: normalizeSysId(best.sysId),
     sourceUrl: raw,
-    host: url.hostname
+    host: url.hostname,
+    portalPath,
+    portalPageId
   };
 }
 
 export function extractServiceNowContext(urlCandidates = []) {
-  let best = { table: '', sysId: '', sourceUrl: '', host: '' };
+  let best = { table: '', sysId: '', sourceUrl: '', host: '', portalPath: '', portalPageId: '' };
 
   for (const candidate of urlCandidates) {
     if (!candidate) continue;
     const parsed = parseFromUrlString(candidate);
     if (!parsed) continue;
     if (scoreContext(parsed) > scoreContext(best)) {
-      best = parsed;
+      best = { ...best, ...parsed };
     }
-    if (best.table && best.sysId) break;
+    // Keep portal info if found.
+    if (!best.portalPath && parsed.portalPath) {
+      best.portalPath = parsed.portalPath;
+      best.portalPageId = parsed.portalPageId || '';
+    }
+    if (best.table && best.sysId && best.portalPath) break;
   }
 
   // Fill missing pieces.
-  if (!best.table || !best.sysId || !best.host) {
+  if (!best.table || !best.sysId || !best.host || !best.portalPath) {
     for (const candidate of urlCandidates) {
       if (!candidate) continue;
       const parsed = parseFromUrlString(candidate);
@@ -244,7 +265,11 @@ export function extractServiceNowContext(urlCandidates = []) {
       if (!best.sysId && parsed.sysId) best.sysId = parsed.sysId;
       if (!best.host && parsed.host) best.host = parsed.host;
       if (!best.sourceUrl && parsed.sourceUrl) best.sourceUrl = parsed.sourceUrl;
-      if (best.table && best.sysId && best.host) break;
+      if (!best.portalPath && parsed.portalPath) {
+        best.portalPath = parsed.portalPath;
+        best.portalPageId = parsed.portalPageId || '';
+      }
+      if (best.table && best.sysId && best.host && best.portalPath) break;
     }
   }
 

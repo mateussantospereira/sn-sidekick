@@ -28,58 +28,66 @@
 
       <main class="main">
         <!-- Context -->
-        <section class="panel">
-          <div class="panel-header">
-            <h2 class="panel-title">Contexto</h2>
-            <span id="contextStatus" class="status-pill status-idle">aguardando</span>
-          </div>
+        <section class="panel context-panel">
+          <button id="contextToggleBtn" class="panel-toggle" type="button" aria-expanded="false" aria-controls="contextBody">
+            <div class="panel-header panel-header-compact">
+              <div class="panel-title-wrap">
+                <span class="panel-chevron" aria-hidden="true">▸</span>
+                <h2 class="panel-title">Contexto</h2>
+              </div>
+              <span id="contextStatus" class="status-pill status-idle">aguardando</span>
+            </div>
+            <div id="contextSummary" class="context-summary">Clique para ver detalhes do contexto</div>
+          </button>
 
-          <div class="context-grid">
-            <div class="context-row">
-              <span class="context-label">Host</span>
-              <div class="context-value-wrap">
-                <code id="ctxHost" class="context-value">—</code>
-                <button class="copy-btn" data-copy="host" title="Copiar host">Copiar</button>
+          <div id="contextBody" class="context-body" hidden>
+            <div class="context-grid">
+              <div class="context-row">
+                <span class="context-label">Host</span>
+                <div class="context-value-wrap">
+                  <code id="ctxHost" class="context-value">—</code>
+                  <button class="copy-btn" data-copy="host" title="Copiar host">Copiar</button>
+                </div>
+              </div>
+              <div class="context-row">
+                <span class="context-label">Table</span>
+                <div class="context-value-wrap">
+                  <code id="ctxTable" class="context-value">—</code>
+                  <button class="copy-btn" data-copy="table" title="Copiar tabela">Copiar</button>
+                </div>
+              </div>
+              <div class="context-row">
+                <span class="context-label">sys_id</span>
+                <div class="context-value-wrap">
+                  <code id="ctxSysId" class="context-value">—</code>
+                  <button class="copy-btn" data-copy="sys_id" title="Copiar sys_id">Copiar</button>
+                </div>
+              </div>
+              <div class="context-row">
+                <span class="context-label">URL</span>
+                <div class="context-value-wrap">
+                  <code id="ctxUrl" class="context-value context-url">—</code>
+                  <button class="copy-btn" data-copy="url" title="Copiar URL">Copiar</button>
+                </div>
               </div>
             </div>
-            <div class="context-row">
-              <span class="context-label">Table</span>
-              <div class="context-value-wrap">
-                <code id="ctxTable" class="context-value">—</code>
-                <button class="copy-btn" data-copy="table" title="Copiar tabela">Copiar</button>
-              </div>
-            </div>
-            <div class="context-row">
-              <span class="context-label">sys_id</span>
-              <div class="context-value-wrap">
-                <code id="ctxSysId" class="context-value">—</code>
-                <button class="copy-btn" data-copy="sys_id" title="Copiar sys_id">Copiar</button>
-              </div>
-            </div>
-            <div class="context-row">
-              <span class="context-label">URL</span>
-              <div class="context-value-wrap">
-                <code id="ctxUrl" class="context-value context-url">—</code>
-                <button class="copy-btn" data-copy="url" title="Copiar URL">Copiar</button>
-              </div>
-            </div>
-          </div>
 
-          <div class="context-actions">
-            <button id="openRecordBtn" class="btn btn-secondary" disabled>Abrir registro</button>
-            <button id="openListBtn" class="btn btn-secondary" disabled>Abrir lista</button>
+            <div class="context-actions">
+              <button id="openRecordBtn" class="btn btn-secondary" disabled>Abrir registro</button>
+              <button id="openListBtn" class="btn btn-secondary" disabled>Abrir lista</button>
+            </div>
+            <p id="contextNote" class="hint">Abra uma aba do ServiceNow para detectar o contexto.</p>
           </div>
-          <p id="contextNote" class="hint">Abra uma aba do ServiceNow para detectar o contexto.</p>
         </section>
 
-        <!-- Record Producer -->
+        <!-- Catalog / Form -->
         <section class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">Record Producer</h2>
+            <h2 class="panel-title">Catálogo / Formulário</h2>
           </div>
-          <p class="hint panel-hint">Busca o Record Producer vinculado à tabela atual via Table API.</p>
+          <p class="hint panel-hint">Abre o formulário/definição no ServiceNow (Record Producer ou Catalog Item) quando disponível.</p>
           <div class="rp-actions">
-            <button id="findRpBtn" class="btn btn-primary" disabled>Editar Record Producer</button>
+            <button id="findRpBtn" class="btn btn-primary" disabled>Editar formulário (RP/Item)</button>
           </div>
           <div id="rpResult" class="rp-result" aria-live="polite"></div>
         </section>

@@ -10,14 +10,16 @@ const DEFAULT_COMMANDS = [
 ];
 
 const STORAGE_KEYS = {
-  commands: 'snSidekick.commands'
+  commands: 'snSidekick.commands',
+  portal: 'snSidekick.portal'
 };
 
 const state = {
   windowId: null,
   activeTab: null,
-  context: { table: '', sysId: '', sourceUrl: '', host: '' },
+  context: { table: '', sysId: '', sourceUrl: '', host: '', portalPath: '', portalPageId: '' },
   commands: [],
+  portal: { path: '/sp', pageId: 'sc_cat_item' },
   rpLookup: { status: 'idle', table: '', result: null }
 };
 
@@ -89,6 +91,52 @@ function escapeHtml(value) {
 
 function isServiceNowHost(host) {
   return /\.service-now\.com$/i.test(clean(host));
+}
+
+function isCatalogItemTable(table) {
+  const t = clean(table).toLowerCase();
+  if (!t) return false;
+  const known = new Set([
+    'sc_cat_item',
+    'sc_cat_item_producer',
+    'sc_cat_item_content',
+    'sc_cat_item_guide',
+    'sc_cat_item_producer_service',
+    'std_change_record_producer',
+    'pc_hardware_cat_item',
+    'pc_software_cat_item'
+  ]);
+  return known.has(t) || t.endsWith('_cat_item') || t.endsWith('_record_producer');
+}
+
+function buildCatalogLinks(host, table, sysId, name = '', portal = null) {
+  const safeHost = clean(host);
+  const safeTable = clean(table).toLowerCase();
+  const safeSysId = clean(sysId).toLowerCase();
+  if (!isServiceNowHost(safeHost) || !safeTable || !safeSysId) return [];
+
+  const links = [];
+
+  // Classic catalog item view (works for many catalog item types, including record producers).
+  links.push({
+    label: 'Visualizar no catálogo (clássico)',
+    url: `https://${safeHost}/com.glideapp.servicecatalog_cat_item_view.do?sysparm_id=${encodeURIComponent(safeSysId)}&sysparm_preview=true`
+  });
+
+  // Portal link (uses last detected portal path/pageId when available).
+  const portalPath = clean(portal?.path || state.portal?.path || '/sp');
+  const portalPageId = clean(portal?.pageId || state.portal?.pageId || 'sc_cat_item');
+  const normalizedPortalPath = portalPath.startsWith('/') ? portalPath : `/${portalPath}`;
+  const portalUrl = new URL(`https://${safeHost}${normalizedPortalPath}`);
+  portalUrl.searchParams.set('id', portalPageId || 'sc_cat_item');
+  portalUrl.searchParams.set('sys_id', safeSysId);
+
+  links.push({
+    label: `Abrir no portal (${normalizedPortalPath}?id=${portalPageId || 'sc_cat_item'})`,
+    url: portalUrl.toString()
+  });
+
+  return links;
 }
 
 function isPolarisContext() {
@@ -172,6 +220,27 @@ function storageSet(area, values) {
 }
 
 // ---------- Storage ----------
+async function loadPortalSettings() {
+  const result = await storageGet(chrome.storage.local, [STORAGE_KEYS.portal]);
+  const saved = result[STORAGE_KEYS.portal];
+  if (saved && typeof saved === 'object') {
+    const path = clean(saved.path);
+    const pageId = clean(saved.pageId);
+    if (path) state.portal.path = path.startsWith('/') ? path : `/${path}`;
+    if (pageId) state.portal.pageId = pageId;
+  }
+}
+
+async function savePortalSettings(portal) {
+  const next = {
+    path: clean(portal?.path) || '/sp',
+    pageId: clean(portal?.pageId) || 'sc_cat_item'
+  };
+  next.path = next.path.startsWith('/') ? next.path : `/${next.path}`;
+  state.portal = next;
+  await storageSet(chrome.storage.local, { [STORAGE_KEYS.portal]: next });
+}
+
 async function loadCommands() {
   const result = await storageGet(chrome.storage.local, [STORAGE_KEYS.commands, 'snPromptbar.commands']);
   const saved = result[STORAGE_KEYS.commands] ?? result['snPromptbar.commands'];
@@ -210,13 +279,22 @@ function renderContext() {
   els.ctxUrl.textContent = ctx.sourceUrl || state.activeTab?.url || '—';
   els.footerHost.textContent = ctx.host || 'sem contexto';
 
+  // Compact summary for collapsed view.
+  const summaryParts = [];
+  if (ctx.table) summaryParts.push(ctx.table);
+  if (ctx.sysId) summaryParts.push(ctx.sysId.slice(0, 8) + '…');
+  if (!summaryParts.length && ctx.host) summaryParts.push(ctx.host);
+  if (!summaryParts.length && state.activeTab?.url) summaryParts.push('fora do ServiceNow');
+  els.contextSummary.textContent = summaryParts.length ? summaryParts.join(' · ') : 'Clique para ver detalhes do contexto';
+
   const hasHost = isServiceNowHost(ctx.host);
   const hasTable = Boolean(ctx.table);
   const hasRecord = Boolean(ctx.table && ctx.sysId);
+  const hasPortalCatalogContext = Boolean(ctx.portalPath && ctx.sysId);
 
   els.openRecordBtn.disabled = !hasRecord;
   els.openListBtn.disabled = !(hasHost && hasTable);
-  els.findRpBtn.disabled = !(hasHost && hasTable);
+  els.findRpBtn.disabled = !(hasHost && (hasTable || hasPortalCatalogContext));
 
   if (!state.activeTab?.url) {
     setStatus('aguardando', 'idle');
@@ -232,7 +310,10 @@ function renderContext() {
 
   if (hasRecord) {
     setStatus('registro detectado', 'ok');
-    els.contextNote.textContent = 'Contexto detectado. Você pode copiar os dados, abrir o registro ou buscar o Record Producer.';
+    els.contextNote.textContent = 'Contexto detectado. Você pode copiar os dados, abrir o registro ou buscar o formulário/producer.';
+  } else if (hasPortalCatalogContext) {
+    setStatus('item de portal detectado', 'ok');
+    els.contextNote.textContent = `Item detectado via portal (${ctx.portalPath}?id=${ctx.portalPageId || '...'}). Você pode abrir/editar pelo sys_id.`;
   } else if (hasTable) {
     setStatus('tabela detectada', 'ok');
     els.contextNote.textContent = 'Tabela detectada, mas nenhum sys_id foi encontrado na URL/iframe.';
@@ -325,7 +406,9 @@ async function refreshContext({ silent = false } = {}) {
     table: detected.table || '',
     sysId: detected.sysId || '',
     sourceUrl: detected.sourceUrl || '',
-    host: detected.host || ''
+    host: detected.host || '',
+    portalPath: detected.portalPath || '',
+    portalPageId: detected.portalPageId || ''
   };
 
   const tabChanged = prevTabId !== (tab?.id ?? null) || prevTabUrl !== (tab?.url || '');
@@ -337,6 +420,17 @@ async function refreshContext({ silent = false } = {}) {
   }
 
   state.context = nextContext;
+
+  // Remember last detected portal (used to build portal links for catalog items).
+  if (nextContext.portalPath) {
+    const nextPortal = {
+      path: nextContext.portalPath,
+      pageId: nextContext.portalPageId || state.portal.pageId || 'sc_cat_item'
+    };
+    if (nextPortal.path !== state.portal.path || nextPortal.pageId !== state.portal.pageId) {
+      savePortalSettings(nextPortal).catch(() => {});
+    }
+  }
 
   // Reset RP result when context table changes.
   if (state.rpLookup.table && state.rpLookup.table !== state.context.table) {
@@ -398,6 +492,27 @@ function renderRpResult() {
       const safeDisplayUrl = escapeHtml(displayUrl);
       const safeRawUrl = escapeHtml(rawUrl);
       const note = item.note ? `<div class="result-meta">${escapeHtml(item.note)}</div>` : '';
+
+      const extraLinks = Array.isArray(item.links) ? item.links : [];
+      const extraLinksHtml = extraLinks.length
+        ? `
+          <div class="result-links">
+            ${extraLinks.map((link) => {
+              const label = escapeHtml(link.label || 'Abrir');
+              const href = clean(link.url || '');
+              if (!href) return '';
+              const safeHref = escapeHtml(href);
+              return `
+                <div class="result-link-row">
+                  <a class="result-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>
+                  <button class="btn btn-ghost btn-copy-link" data-url="${safeHref}" title="Copiar link">Copiar</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `
+        : '';
+
       return `
         <div class="result-card success" style="margin-bottom:8px;">
           <div class="result-title">${name}</div>
@@ -408,6 +523,7 @@ function renderRpResult() {
             ${rawUrl ? `<button class="btn btn-secondary btn-copy-rp" data-url="${safeDisplayUrl}">Copiar link</button>` : ''}
             ${rawUrl ? `<button class="btn btn-secondary btn-open-rp" data-url="${safeRawUrl}">Abrir</button>` : ''}
           </div>
+          ${extraLinksHtml}
         </div>
       `;
     }).join('');
@@ -418,6 +534,9 @@ function renderRpResult() {
     container.querySelectorAll('.btn-open-rp').forEach((btn) => {
       btn.addEventListener('click', () => openUrl(btn.getAttribute('data-url')));
     });
+    container.querySelectorAll('.btn-copy-link').forEach((btn) => {
+      btn.addEventListener('click', () => copyText(btn.getAttribute('data-url'), 'Link'));
+    });
     return;
   }
 
@@ -426,24 +545,48 @@ function renderRpResult() {
 
 async function lookupRecordProducer() {
   const ctx = getContext();
-  if (!isServiceNowHost(ctx.host) || !ctx.table) {
+  if (!isServiceNowHost(ctx.host) || (!ctx.table && !(ctx.sysId && ctx.portalPath))) {
     showToast('Contexto do ServiceNow não detectado.', 'error');
     return;
   }
 
-  // If already on a record producer record, just link it directly.
-  if (ctx.table === 'sc_cat_item_producer' && ctx.sysId) {
-    const url = buildRecordUrl(ctx.host, 'sc_cat_item_producer', ctx.sysId);
+  // Portal catalog context (e.g. /sp?id=sc_cat_item&sys_id=... or /ces?id=copy_of_sc_cat_item&sys_id=...)
+  if (!ctx.table && ctx.sysId && ctx.portalPath) {
+    const inferredTable = (ctx.portalPageId && /cat_item|producer/i.test(ctx.portalPageId)) ? 'sc_cat_item' : 'sc_cat_item';
+    const links = buildCatalogLinks(ctx.host, inferredTable, ctx.sysId, '', { path: ctx.portalPath, pageId: ctx.portalPageId || state.portal.pageId });
+    state.rpLookup = {
+      status: 'success',
+      table: inferredTable,
+      result: {
+        items: [{
+          name: `Item de catálogo (portal ${ctx.portalPath})`,
+          sysId: ctx.sysId,
+          tableName: inferredTable,
+          url: buildRecordUrl(ctx.host, inferredTable, ctx.sysId),
+          links,
+          note: `Detectado via URL do portal (id=${ctx.portalPageId || 'sc_cat_item'}). O sys_id é usado como identificador universal.`
+        }]
+      }
+    };
+    renderRpResult();
+    return;
+  }
+
+  // If already on a catalog item / record producer record, show direct links.
+  if (isCatalogItemTable(ctx.table) && ctx.sysId) {
+    const links = buildCatalogLinks(ctx.host, ctx.table, ctx.sysId, '', { path: ctx.portalPath || state.portal.path, pageId: ctx.portalPageId || state.portal.pageId });
+    const label = ctx.table === 'sc_cat_item_producer' ? 'Record Producer atual' : 'Item de catálogo atual';
     state.rpLookup = {
       status: 'success',
       table: ctx.table,
       result: {
         items: [{
-          name: 'Registro atual (sc_cat_item_producer)',
+          name: `${label} (${ctx.table})`,
           sysId: ctx.sysId,
-          tableName: 'sc_cat_item_producer',
-          url,
-          note: 'Você já está em um registro de Record Producer.'
+          tableName: ctx.table,
+          url: buildRecordUrl(ctx.host, ctx.table, ctx.sysId),
+          links,
+          note: 'Registro atual identificado como item de catálogo/producer.'
         }]
       }
     };
@@ -527,6 +670,7 @@ async function lookupRecordProducer() {
         sysId,
         tableName,
         url: sysId ? buildRecordUrl(ctx.host, 'sc_cat_item_producer', sysId) : '',
+        links: sysId ? buildCatalogLinks(ctx.host, 'sc_cat_item_producer', sysId, name, { path: ctx.portalPath || state.portal.path, pageId: ctx.portalPageId || state.portal.pageId }) : [],
         note: active && String(active).toLowerCase() !== 'true' && String(active).toLowerCase() !== 'ativo' ? `Status: ${active}` : ''
       };
     });
@@ -802,6 +946,9 @@ async function runCommandPrompt() {
 function bindElements() {
   els.refreshContextBtn = $('refreshContextBtn');
   els.contextStatus = $('contextStatus');
+  els.contextToggleBtn = $('contextToggleBtn');
+  els.contextBody = $('contextBody');
+  els.contextSummary = $('contextSummary');
   els.ctxHost = $('ctxHost');
   els.ctxTable = $('ctxTable');
   els.ctxSysId = $('ctxSysId');
@@ -823,7 +970,19 @@ function bindElements() {
   els.toast = $('toast');
 }
 
+function setContextExpanded(expanded) {
+  const isExpanded = Boolean(expanded);
+  els.contextToggleBtn.setAttribute('aria-expanded', String(isExpanded));
+  els.contextBody.hidden = !isExpanded;
+  els.contextToggleBtn.closest('.context-panel')?.classList.toggle('expanded', isExpanded);
+}
+
 function bindEvents() {
+  els.contextToggleBtn.addEventListener('click', () => {
+    const expanded = els.contextToggleBtn.getAttribute('aria-expanded') === 'true';
+    setContextExpanded(!expanded);
+  });
+
   els.refreshContextBtn.addEventListener('click', () => {
     refreshContext({ silent: false }).catch((err) => {
       console.error(err);
@@ -995,7 +1154,7 @@ async function init() {
     }
   }
 
-  await loadCommands();
+  await Promise.all([loadCommands(), loadPortalSettings()]);
 
   renderCommands();
   renderContext();

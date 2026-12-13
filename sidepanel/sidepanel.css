@@ -219,6 +219,60 @@ textarea {
   color: var(--text-muted);
 }
 
+/* Context (collapsible) */
+.panel-toggle {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.panel-toggle:focus-visible {
+  outline: 2px solid rgba(88, 166, 255, 0.7);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.panel-header-compact {
+  margin-bottom: 0;
+}
+.panel-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.panel-chevron {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  width: 12px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+.context-panel.expanded .panel-chevron {
+  transform: rotate(90deg);
+}
+.context-summary {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.context-body {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #252c36;
+}
+.context-body[hidden] {
+  display: none !important;
+}
+
 /* Context */
 .context-grid {
   display: flex;
@@ -749,4 +803,27 @@ details[open] > .add-command-summary::before {
   .context-label {
     padding-top: 0;
   }
+}
+
+/* Result extra links */
+.result-links {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.result-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.result-link-row .result-link {
+  font-size: 11px;
+}
+.btn-copy-link {
+  font-size: 10px;
+  padding: 4px 6px;
 }
